@@ -111,6 +111,32 @@ def test_unsupervised_server_refuses_to_exit(store, monkeypatch):
     assert store["audit"][0][3] == "unsupervised"
 
 
+class _Ran:
+    def __init__(self, rc, out):
+        self.returncode, self.stdout = rc, out
+
+
+@pytest.mark.parametrize("env,printed,expected", [
+    ({"INVOCATION_ID": "x"}, None, True),                         # systemd
+    ({"XPC_SERVICE_NAME": "com.agents.viewer"}, None, True),      # the installer's agent
+    ({"XPC_SERVICE_NAME": "ai.suhai.agents-server"},              # hand-written KeepAlive plist
+     _Ran(0, "\tstate = running\n\tproperties = keepalive | runatload | inferred program\n"), True),
+    ({"XPC_SERVICE_NAME": "ai.suhai.agents-server"},              # launchd job without KeepAlive
+     _Ran(0, "\tstate = running\n\tproperties = runatload | inferred program\n"), False),
+    ({"XPC_SERVICE_NAME": "ai.suhai.agents-server"}, _Ran(113, ""), False),  # launchd lost it
+    ({"XPC_SERVICE_NAME": "0"}, _Ran(113, ""), False),            # a Terminal shell
+    ({}, None, False),
+])
+def test_supervised_asks_launchd_for_keepalive(monkeypatch, env, printed, expected):
+    for k in ("INVOCATION_ID", "XPC_SERVICE_NAME"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(maintenance.subprocess, "run",
+                        lambda *a, **k: printed or pytest.fail("launchctl not needed"))
+    assert maintenance.supervised() is expected
+
+
 def test_new_process_writes_the_single_audit_entry(store):
     maintenance.request("a", "s1", "", "x")
     maintenance.request("owner", "", "", "restart now")

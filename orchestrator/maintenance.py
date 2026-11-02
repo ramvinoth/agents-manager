@@ -90,9 +90,25 @@ def next_window(now):
 
 
 def supervised():
-    """True when a supervisor restarts this process after it exits."""
-    return bool(os.environ.get("XPC_SERVICE_NAME", "").startswith("com.agents.")
-                or os.environ.get("INVOCATION_ID"))
+    """True when a supervisor restarts this process after it exits: systemd, the
+    installer's launchd agent (com.agents.*), or any other launchd job that has
+    KeepAlive — a hand-written plist under its own label restarts us just the same."""
+    if os.environ.get("INVOCATION_ID"):
+        return True
+    label = os.environ.get("XPC_SERVICE_NAME", "")
+    return label.startswith("com.agents.") or (bool(label) and _launchd_keepalive(label))
+
+
+def _launchd_keepalive(label):
+    """launchd's own word on whether `label` is restarted after it exits."""
+    try:
+        out = subprocess.run(["/bin/launchctl", "print", f"gui/{os.getuid()}/{label}"],
+                             capture_output=True, text=True, timeout=5)
+    except Exception:
+        return False
+    return out.returncode == 0 and any(
+        line.strip().startswith("properties =") and "keepalive" in line
+        for line in out.stdout.splitlines())
 
 
 def busy():
