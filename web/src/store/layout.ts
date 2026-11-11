@@ -1,19 +1,12 @@
 /** Panels, tabs and docking — pure UI state persisted to localStorage. */
 import { api } from "../lib/api"
+import { PANEL_NONE, parsePanel, resolvePanel, type PanelKind } from "../lib/panels"
 import type { Slice } from "./types"
 
-/** The panels the dock can show. One name for the union so adding a panel is a
- *  single edit rather than a hunt through every place the literals were spelled out. */
-export type PanelKind = "terminal" | "browser" | "desktop"
+export type { PanelKind }
 
-const PANEL_KINDS: readonly PanelKind[] = ["terminal", "browser", "desktop"]
-
-/** localStorage is user-writable and outlives any rename of these values, so a
- *  stored panel is validated rather than cast — an unknown one opens nothing. */
-function hydratePanel(): PanelKind | null {
-  const v = localStorage.getItem("panel")
-  return PANEL_KINDS.includes(v as PanelKind) ? (v as PanelKind) : null
-}
+/** The user's panel choice: a PanelKind, PANEL_NONE once closed, absent if never chosen. */
+const PANEL = "panel"
 
 /** The tabs of the Skills/MCP/Plugins dialog. */
 export type ToolsTab = "skills" | "mcp" | "plugins"
@@ -85,13 +78,21 @@ function loadOpenProjects(): Record<string, string[]> {
 }
 
 export const createLayoutSlice: Slice<LayoutSlice> = (set, get) => {
+  // The panel is only final once desktop availability is known: a user who never
+  // chose one gets the desktop where it exists, and a desktop choice restored
+  // from localStorage can outlive the config that made it valid (the env var
+  // dropped, or a host with no desktop). Derived, not written back, so the
+  // stored choice still holds for the next host or load. See lib/panels.
+  const applyDesktop = (url: string | null) =>
+    set({ desktopUrl: url, panel: resolvePanel(localStorage.getItem(PANEL), url !== null) })
+
   return {
     lhsTab: localStorage.getItem("lhsTab") || "projects",
     projectDirs: loadProjectDirs(),
     openProjects: loadOpenProjects(),
     toolsTab: null,
     lhsOpen: localStorage.getItem("lhsOpen") !== "0",
-    panel: hydratePanel(),
+    panel: parsePanel(localStorage.getItem(PANEL)),
     desktopUrl: null,
     // Ask the server whether this deployment has a desktop to embed. Deliberately
     // not persisted: the URL carries a credential and the answer is cheap, so it
@@ -99,14 +100,9 @@ export const createLayoutSlice: Slice<LayoutSlice> = (set, get) => {
     loadDesktop: async () => {
       try {
         const d: any = await api.desktop()
-        const url = d?.available && d.url ? String(d.url) : null
-        set({ desktopUrl: url })
-        // A panel restored from localStorage can outlive the config that made it
-        // valid (the env var dropped, or the host switched to one with no
-        // desktop). Fall back rather than render an empty frame.
-        if (!url && get().panel === "desktop") get().closePanel()
+        applyDesktop(d?.available && d.url ? String(d.url) : null)
       } catch {
-        set({ desktopUrl: null })
+        applyDesktop(null)
       }
     },
     termInit: JSON.parse(localStorage.getItem("termInit") || "null"),
@@ -155,7 +151,7 @@ export const createLayoutSlice: Slice<LayoutSlice> = (set, get) => {
     openPanel: (k) => {
       // Persist so a refresh restores the open panel; opening the general
       // terminal clears any interactive-session target (back to the host shell).
-      localStorage.setItem("panel", k)
+      localStorage.setItem(PANEL, k)
       if (k === "terminal") {
         localStorage.removeItem("termInit")
         set({ panel: k, termInit: null })
@@ -164,11 +160,13 @@ export const createLayoutSlice: Slice<LayoutSlice> = (set, get) => {
       }
     },
     closePanel: () => {
-      localStorage.removeItem("panel")
+      // Remembered, not cleared: an absent choice means "never chosen", which
+      // reopens the default desktop on the next load.
+      localStorage.setItem(PANEL, PANEL_NONE)
       set({ panel: null })
     },
     continueInteractively: (cmd, key) => {
-      localStorage.setItem("panel", "terminal")
+      localStorage.setItem(PANEL, "terminal")
       localStorage.setItem("termInit", JSON.stringify({ key, cmd }))
       set({ panel: "terminal", termInit: { key, cmd } })
     },
