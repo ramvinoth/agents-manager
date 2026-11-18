@@ -6,6 +6,7 @@ import { isRunning } from "../lib/mcp"
 import type { ProbeEntry, ProbeResult } from "../lib/mcp"
 import type { Slice } from "./types"
 import { sessionIdOf } from "./helpers"
+import { capabilityContext, createCapabilityRequests, retainModelChoices } from "../lib/modelRefresh"
 
 export interface DetailsSlice {
   caps: Capabilities
@@ -17,7 +18,7 @@ export interface DetailsSlice {
    *  holds it — null until loaded or when the harness has no AI settings. */
   sessionAI: AIConfig | null
   git: GitStatus | null
-  loadCapabilities: () => Promise<void>
+  loadCapabilities: (refreshModels?: boolean) => Promise<void>
   /** Per-server MCP probe state, keyed by server name. Absent = never tested.
    *  Cleared with the capability list it describes (see loadCapabilities). */
   mcpProbes: Record<string, ProbeEntry>
@@ -34,6 +35,7 @@ export interface DetailsSlice {
 }
 
 export const createDetailsSlice: Slice<DetailsSlice> = (set, get) => {
+  const requestCapabilities = createCapabilityRequests()
   return {
     caps: { skills: [], mcp: [] },
     mcpProbes: {},
@@ -43,24 +45,33 @@ export const createDetailsSlice: Slice<DetailsSlice> = (set, get) => {
     meta: null,
     sessionAI: null,
     git: null,
-    loadCapabilities: async () => {
-      const { currentSessionPath } = get()
-      const params = new URLSearchParams()
-      if (currentSessionPath) params.set("session", currentSessionPath)
-      if (api.host && api.host !== "local") params.set("host", api.host)
-      if (api.agent && api.agent !== "claude") params.set("agent", api.agent)
-      set({ capsLoading: true })
-      try {
-        const caps = (await api.capabilities(params.toString())) as Capabilities
-        if (get().currentSessionPath !== currentSessionPath) return
-        // Probe results are dropped with the list they describe: a result is a
-        // statement about one server on one host at one moment.
-        if (caps && Array.isArray(caps.skills)) set({ caps, mcpProbes: {} })
-      } catch {
-        /* leave placeholders */
-      } finally {
-        if (get().currentSessionPath === currentSessionPath) set({ capsLoading: false })
-      }
+    loadCapabilities: (refreshModels = false) => {
+      const context = capabilityContext(get())
+      const { currentSessionPath, currentHost, currentAgent } = get()
+      return requestCapabilities(context, refreshModels, async (isLatest) => {
+        const current = () => isLatest() && capabilityContext(get()) === context
+        const params = new URLSearchParams()
+        if (currentSessionPath) params.set("session", currentSessionPath)
+        if (currentHost && currentHost !== "local") params.set("host", currentHost)
+        if (currentAgent && currentAgent !== "claude") params.set("agent", currentAgent)
+        if (refreshModels) params.set("refresh_models", "1")
+        set({ capsLoading: true })
+        try {
+          const caps = (await api.capabilities(params.toString())) as Capabilities
+          if (!current()) return
+          if (!caps || !Array.isArray(caps.skills) || caps.error) throw new Error("Invalid capabilities")
+          // Refreshing model choices doesn't invalidate an unrelated MCP probe.
+          set((s) => refreshModels
+            ? { caps: retainModelChoices(s.caps, caps) }
+            : { caps, mcpProbes: {} })
+        } catch {
+          if (current() && refreshModels) set((s) => ({
+            caps: { ...s.caps, modelsError: "Could not refresh models. Showing previous choices; retry to reconnect." },
+          }))
+        } finally {
+          if (current()) set({ capsLoading: false })
+        }
+      })
     },
     probeMcp: async (name) => {
       const server = get().caps.mcp.find((m) => m.name === name)

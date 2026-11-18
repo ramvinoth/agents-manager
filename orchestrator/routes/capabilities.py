@@ -225,10 +225,11 @@ class CapabilitiesMixin:
         host = (q.get("host") or ["local"])[0]
         agent = (q.get("agent") or ["claude"])[0]
         cwd = (q.get("cwd") or [""])[0].strip()
-        data, status = self.compute_capabilities(host, agent, rel, cwd)
+        refresh_models = (q.get("refresh_models") or [""])[0] == "1"
+        data, status = self.compute_capabilities(host, agent, rel, cwd, refresh_models=refresh_models)
         self.send_json(data, status=status or 200)
 
-    def compute_capabilities(self, host, agent, rel, cwd=""):
+    def compute_capabilities(self, host, agent, rel, cwd="", refresh_models=False):
         """Resolve one session's skills, MCP servers and plugins -> ({skills, mcp, plugins}, status).
 
         The single source of truth for per-session capabilities: the /api/capabilities
@@ -266,8 +267,8 @@ class CapabilitiesMixin:
         # Models the host's Claude gateway serves, so the picker tracks the
         # gateway instead of a hardcoded alias list. [] (no gateway) leaves the
         # UI on its built-in aliases.
-        from orchestrator.claude_models import claude_models
-        caps["models"] = claude_models(host)
+        from orchestrator.claude_models import discover_models
+        caps.update(discover_models(host, refresh=refresh_models))
         # The chat's Manager plugins and its own extras ride --plugin-dir on local
         # claude runs only (engine), from folders the host scanner never reads —
         # merge them for exactly that case so this stays the true per-session view.

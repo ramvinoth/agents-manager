@@ -18,6 +18,7 @@ import { api } from "@/lib/api"
 import { UPLOAD_NAME, UPLOAD_PARENT, UPLOAD_DIR, uniqueName, withAttachments } from "@/lib/attach"
 import { applyMention, hashTerm, type HashTerm } from "@/lib/fileMention"
 import { userHistory, walksHistory, stepHistory, searchHistory } from "@/lib/composerHistory"
+import { refreshModelsOnOpen } from "@/lib/modelRefresh"
 
 // Model + permission options are per-agent. Claude uses --permission-mode +
 // its model aliases; Copilot maps to native --mode (interactive/plan/autopilot)
@@ -223,6 +224,8 @@ export function Composer() {
   const currentAgent = useStore((s) => s.currentAgent)
   const currentHost = useStore((s) => s.currentHost)
   const caps = useStore((s) => s.caps)
+  const capsLoading = useStore((s) => s.capsLoading)
+  const loadCapabilities = useStore((s) => s.loadCapabilities)
   const continueInteractively = useStore((s) => s.continueInteractively)
   const cwd = useStore((s) => s.meta?.cwd)
   const pendingDraft = useStore((s) => s.pendingDraft)
@@ -764,6 +767,7 @@ export function Composer() {
                   </div>
                 ) : (
                   <Select
+                    onOpenChange={(open) => refreshModelsOnOpen(open, currentAgent, loadCapabilities)}
                     value={modelVal}
                     onValueChange={(v) => {
                       if (v === CUSTOM_MODEL) {
@@ -786,6 +790,21 @@ export function Composer() {
                       ))}
                     </SelectContent>
                   </Select>
+                )}
+                {currentAgent === "claude" && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={capsLoading || disabled}
+                      onClick={() => void loadCapabilities(true)}
+                      title="Refresh models from the configured gateway"
+                      aria-label="Refresh models"
+                    >
+                      {capsLoading ? "Refreshing…" : "Refresh models"}
+                    </Button>
+                    {caps?.modelsError && <span role="status" className="max-w-56 text-xs text-muted-foreground">{caps.modelsError}</span>}
+                  </>
                 )}
                 <Button
                   size="sm"

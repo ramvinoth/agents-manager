@@ -198,7 +198,9 @@ export interface Capabilities {
   plugins?: Plugin[]
   /** The agent this chat was started from — where "Keep on agent" saves its setup. */
   agent?: { id: number; name: string }
-  models?: { v: string; label: string }[] // Copilot: dynamic per-plan model picker list
+  models?: { v: string; label: string }[] // Gateway or Copilot per-plan model catalogue
+  modelsError?: string
+  error?: string
 }
 
 /** The composed per-session document from /api/session-detail: meta + caps +

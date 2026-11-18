@@ -38,7 +38,7 @@ def _pick_models(payload):
     """
     rows = payload.get("data") if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
-        return []
+        raise ValueError("Invalid model catalogue")
     out, seen = [], set()
     for r in rows:
         if not isinstance(r, dict):
@@ -99,10 +99,10 @@ def run():
         req = urllib.request.Request(base + "/v1/models", headers=hdr)
         payload = json.loads(urllib.request.urlopen(req, timeout=15).read())
     except Exception:
-        return []
+        return None
     rows = payload.get("data") if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
-        return []
+        raise ValueError("Invalid model catalogue")
     out, seen = [], set()
     for r in rows:
         if not isinstance(r, dict):
@@ -117,13 +117,13 @@ print(json.dumps(run()))
 '''
 
 
-def claude_models(host="local"):
-    """Models the host's Claude gateway serves, cached ~10 min. [] when there is
-    no gateway configured or it cannot be reached — never raises."""
+def discover_models(host="local", refresh=False):
+    """Return the gateway catalogue and a safe error, keeping last-good rows on
+    failure. Opening the picker explicitly refreshes; other callers use the cache."""
     now = time.time()
     hit = _MODELS_CACHE.get(host)
-    if hit and hit[0] > now:
-        return hit[1]
+    if not refresh and hit and hit[0] > now:
+        return {"models": hit[1], "modelsError": ""}
     try:
         if host and host != "local":
             txt = remote_run_python(host, CLAUDE_MODELS_SCRIPT)
@@ -131,8 +131,15 @@ def claude_models(host="local"):
         else:
             models = _models_local()
         if not isinstance(models, list):
-            models = []
+            raise ValueError("Invalid model catalogue")
     except Exception:
-        models = []
+        # Never cache a failure or expose tokens/endpoint bodies in the error.
+        return {"models": hit[1] if hit else [],
+                "modelsError": "Could not refresh models. Showing previous choices; retry to reconnect."}
     _MODELS_CACHE[host] = (now + _MODELS_TTL, models)
-    return models
+    return {"models": models, "modelsError": ""}
+
+
+def claude_models(host="local", refresh=False):
+    """Backward-compatible list-only interface for the host's gateway models."""
+    return discover_models(host, refresh=refresh)["models"]
