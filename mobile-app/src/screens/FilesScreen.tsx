@@ -256,10 +256,9 @@ export default function FilesScreen({ navigation }: Props) {
     })
   }
 
-  // The header carries only the location chip. The terminal lives on Chats:
-  // it opens a home-directory shell, not this folder, so a second entry point
-  // here only duplicated it. New-folder/upload act on the current folder, so
-  // they sit in the folder toolbar below.
+  // The header carries only the location chip. The terminal lives on Chats
+  // (it opens a home-directory shell, not this folder). New-folder/upload act
+  // on the current folder, so they sit in the folder toolbar below.
   const onDrive = location !== HOST_LOCATION
   useEffect(() => { navigation.setOptions({ gestureEnabled: !canBack }) }, [navigation, canBack])
 

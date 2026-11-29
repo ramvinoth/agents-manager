@@ -46,7 +46,7 @@ export default function CallScreen({ route, navigation }: Props) {
     : muted ? "Muted"
     : "Listening…"
 
-  // A soft pulsing dot conveys "live" without animation deps: color by phase.
+  // The status dot is static; its colour shows the call phase.
   const dotColor =
     phase === "speaking" ? t.accent
     : phase === "thinking" || phase === "connecting" ? t.textMuted
@@ -63,7 +63,6 @@ export default function CallScreen({ route, navigation }: Props) {
       >
         <Icon name="chevronDown" size={28} color={t.text} />
       </Pressable>
-      {/* Caller identity + live status. */}
       <View style={styles.callIdentity}>
         <View style={styles.callAvatar}>
           <Icon name="sparkle" size={48} color={t.accent} />
