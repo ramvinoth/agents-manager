@@ -8,14 +8,10 @@
  * contract) and re-exported here — one source of truth.
  */
 import type { Note, NoteKind, NoteFilter } from "../api/client"
+import { localDate } from "./calendar.ts"
 export type { Note, NoteKind, NoteFilter }
 
 export type NoteTemplate = { kind: NoteKind; label: string; hint: string; body: string }
-
-// The LOCAL calendar day: toISOString() is UTC, so an evening journal in PST
-// would otherwise be titled with tomorrow's date.
-const pad = (n: number) => String(n).padStart(2, "0")
-const today = (now: Date) => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 
 /** The starting body for each note kind — what Apple Notes calls a template.
  *  Pure of the clock: the caller passes `now` so tests are deterministic. */
@@ -23,9 +19,9 @@ export function noteTemplates(now: Date = new Date()): NoteTemplate[] {
   return [
     { kind: "note", label: "Note", hint: "Blank page", body: "" },
     { kind: "journal", label: "Journal", hint: "Daily entry with prompts",
-      body: `# ${today(now)}\n\n## How I feel\n\n\n## What happened\n\n\n## What I learned\n\n\n## Tomorrow\n\n` },
+      body: `# ${localDate(now)}\n\n## How I feel\n\n\n## What happened\n\n\n## What I learned\n\n\n## Tomorrow\n\n` },
     { kind: "meeting", label: "Meeting", hint: "Attendees, notes, actions",
-      body: `# Meeting — ${today(now)}\n\n**Attendees:** \n\n## Notes\n\n\n## Decisions\n\n\n## Action items\n\n- [ ] \n` },
+      body: `# Meeting — ${localDate(now)}\n\n**Attendees:** \n\n## Notes\n\n\n## Decisions\n\n\n## Action items\n\n- [ ] \n` },
     { kind: "idea", label: "Idea", hint: "Capture, then shape it",
       body: `# Idea\n\n**One line:** \n\n## Why it matters\n\n\n## First step\n\n` },
     { kind: "checklist", label: "Checklist", hint: "Tasks you tick off",
