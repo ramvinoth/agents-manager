@@ -211,6 +211,8 @@ def start_claude_run(session_id, session_args, message, mode, cwd, model="", hos
         stderr_buf = []
         try:
             env = agent_env()
+            # A gateway ANTHROPIC_BASE_URL turns tool search off, so every MCP schema loads upfront; force it on.
+            env.setdefault("ENABLE_TOOL_SEARCH", "true")
             # The session's name, for tools that sign their edits with it (a
             # project plugin's MCP server, e.g. Sift's "edited by" line).
             env["HARMAN_SESSION_LABEL"] = job.get("label") or ""
