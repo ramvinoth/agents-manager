@@ -37,7 +37,6 @@ SPK_MODEL = os.environ.get(
     "AGENTS_SPK_MODEL",
     os.path.join(BASE, "speaker-embedding", "nemo_en_titanet_small.onnx"),
 )
-SILERO_VAD = os.path.join(BASE, "silero-vad", "silero_vad.onnx")
 # Where enrolled voiceprints live (one JSON per speaker_id: {"dim":..,"vec":[...]}).
 VOICEPRINT_DIR = os.environ.get(
     "AGENTS_VOICEPRINT_DIR", os.path.join(BASE, "voiceprints")
