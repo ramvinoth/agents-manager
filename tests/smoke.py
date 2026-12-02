@@ -2,9 +2,8 @@
 """Characterization smoke net for Agents.
 
 Locks the observable behaviour of every host-branching endpoint on BOTH a local
-and a remote host, so the Host-abstraction refactor can be proven behaviour-
-preserving. Run before and after each change; the set of PASS/FAIL must not
-regress. Exit code 0 = all green.
+and a remote host. Run before and after each change; the set of PASS/FAIL must
+not regress. Exit code 0 = all green.
 
 Usage:  python3 tests/smoke.py [BASE_URL] [REMOTE_HID]
 """
@@ -22,7 +21,7 @@ REMOTE = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("VIEWER_TEST_REMOT
 # (see tests/ci_auth.py: random, gitignored per-machine secret) and send it as
 # the session cookie, like any authenticated client.
 _HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(_HERE))  # repo root -> `viewer`
+sys.path.insert(0, os.path.dirname(_HERE))  # repo root -> `orchestrator`
 sys.path.insert(0, _HERE)                   # tests/    -> `ci_auth`
 try:
     import orchestrator.db as db
@@ -44,13 +43,6 @@ def check(name, ok, detail=""):
 
 def get(path, timeout=60):
     req = urllib.request.Request(BASE + path, headers=_AUTH)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.status, json.loads(r.read().decode())
-
-
-def post(path, body, timeout=90):
-    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json", **_AUTH}, method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.status, json.loads(r.read().decode())
 
