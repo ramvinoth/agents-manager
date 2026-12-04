@@ -93,19 +93,22 @@ def record(session_id, pending, host="local", run_id=""):
                          "questions": len(pending["questions"] or [])}, "asked")
     except Exception:
         pass
-    # And mirror it into the owner's inbox — the delivery surface: the
-    # pending_questions row above stays the one source, the inbox row carries
-    # the cold-reader context and a reply path. Exception-safe by contract:
-    # never lose a question over a delivery hiccup.
+    _mirror_to_inbox(session_id, "question", pending.get("tool_use_id") or "",
+                     lambda inbox, label: inbox.format_question(label, pending.get("questions") or []))
+    return revision
+
+
+def _mirror_to_inbox(session_id, kind, tool_use_id, format_body):
+    """Mirror an open decision into the owner's inbox, the delivery surface. The
+    pending_questions/pending_plans row stays the one source; the inbox row carries
+    the cold-reader context and a reply path. Exception-safe by contract: never
+    lose a decision over a delivery hiccup."""
     try:
         from orchestrator import inbox
-        inbox.deliver_decision(session_id, "question",
-                               pending.get("tool_use_id") or "",
-                               inbox.format_question(inbox._label(session_id),
-                                                     pending.get("questions") or []))
+        inbox.deliver_decision(session_id, kind, tool_use_id,
+                               format_body(inbox, inbox._label(session_id)))
     except Exception:
         pass
-    return revision
 
 
 def get_open(session_id):
@@ -129,16 +132,8 @@ def clear(session_id):
 
 def record_plan(session_id, pending, host="local"):
     db.pending_plan_set(session_id, pending["tool_use_id"], pending["plan"], host)
-    # Mirror the open plan into the owner's inbox (delivery surface, not a
-    # second decision system — pending_plans stays the one source).
-    try:
-        from orchestrator import inbox
-        inbox.deliver_decision(session_id, "plan",
-                               pending.get("tool_use_id") or "",
-                               inbox.format_plan(inbox._label(session_id),
-                                                 pending.get("plan") or ""))
-    except Exception:
-        pass
+    _mirror_to_inbox(session_id, "plan", pending.get("tool_use_id") or "",
+                     lambda inbox, label: inbox.format_plan(label, pending.get("plan") or ""))
 
 
 def get_open_plan(session_id):
